@@ -2,9 +2,9 @@
 
 ## Default state
 
-Live execution is locked by default. The environment must explicitly contain `LIVE_TRADING=true`, and the persisted state must independently contain `live_armed: true`, `enabled: true`, `halted: false` and `emergency_stop_latched: false`. The release example state is locked. The dashboard and Telegram cannot arm live execution or clear the emergency-stop latch.
+Live execution is locked by default. The environment must explicitly contain `LIVE_TRADING=true`, and the persisted state must independently contain `live_armed: true`, `enabled: true`, `halted: false` and `emergency_stop_latched: false`. The release example state is locked. The dashboard now exposes typed, staged controls for clearing the emergency latch, arming live execution, and enabling real orders. Telegram still cannot arm live execution or clear the latch. All live controls require authenticated Kraken balance and open-order checks, no tracked or exchange open orders, and exact confirmation phrases. Only the final `enable_live` action additionally requires `LIVE_TRADING=true` and available USD at least equal to `MIN_LIVE_USD` (default: `MAX_POSITION_USD`, normally $25). This lets you clear the latch and arm the system while the environment switch remains off and no real orders can be submitted.
 
-**Do not enable live orders based only on the automated tests in this repository.** No real Kraken order has been submitted as part of this review.
+**Do not enable live orders based only on the automated tests in this repository.** No real Kraken order has been submitted as part of this review. Passing the checks does not prove Kraken order-creation permission or strategy profitability.
 
 ## Execution controls implemented
 
@@ -17,7 +17,7 @@ Live execution is locked by default. The environment must explicitly contain `LI
 - Open and partially filled orders remain tracked and block replacement orders. Restart recovery accounts recorded fills before comparing the account balance with the bot's expected position.
 - State updates use atomic replacement and a cross-process file lock. A missing or corrupt live state is not silently recreated during execution.
 - A 5% per-position stop-loss and 3% daily equity-loss halt are configured by default. A risk halt disables both engines, latches the emergency stop and prevents new orders. **The daily-loss halt does not automatically liquidate open positions**; the user must inspect and manage any remaining exposure after a halt.
-- The dashboard exposes paper controls only. In the Cloudflare deployment, the UI is served by a Cloudflare Worker protected with Cloudflare Access; its API runs beside the bot and requires the server-side `DASHBOARD_API_TOKEN` on every API request. The browser never receives that token. The API does not expose a live-arm or emergency-latch-clear control. Telegram commands are restricted by `TELEGRAM_ALLOWED_USER_IDS` and contain no trading-control handlers.
+- The Cloudflare dashboard exposes paper controls plus typed, staged live controls. Its API runs beside the bot and requires the server-side `DASHBOARD_API_TOKEN` on every API request; the browser never receives that token. Telegram commands are restricted by `TELEGRAM_ALLOWED_USER_IDS` and contain no trading-control handlers.
 - The market-engine thread has a cooperative shutdown event and checks/cancels known tracked orders when live mode is switched off or safety gates close.
 
 ## Important limits and assumptions
@@ -36,3 +36,16 @@ Live execution is locked by default. The environment must explicitly contain `LI
 - For any ambiguous order, inspect Kraken's open orders, closed orders and trade history. Match the exchange order ID, executed quantity, price and fees against the persisted `open_orders` entry and tracked position.
 - Do not delete the order intent, clear the emergency latch or restart by overwriting state until the exchange account and bot ledger have been reconciled.
 - Keep API withdrawal permission disabled. Keep `.env` out of source control, support tickets, screenshots and ZIP exports.
+
+
+## Dashboard live activation sequence
+
+1. Keep `LIVE_TRADING=false` until the account and configuration are reviewed. The feature is implemented but the release does not turn live execution on automatically.
+2. Confirm the private Kraken key has balance and open-orders read permissions, plus spot order permissions when you eventually enable live orders. Keep withdrawals disabled.
+3. Resolve all open orders on Kraken and ensure the bot's `open_orders` state is empty.
+4. In the dashboard, use **CLEAR EMERGENCY LATCH** and type `CLEAR EMERGENCY STOP`. This clears only the latch; live remains disabled and halted.
+5. Use **ARM LIVE (LOCKED)** and type `ARM NORTHSTAR LIVE`. This sets `live_armed=true` but keeps `enabled=false` and `halted=true`. You can do these preparation steps while `LIVE_TRADING=false`.
+6. After funding the account and when you are ready for real orders, set `LIVE_TRADING=true` in FadeHost. Then use **ENABLE REAL TRADING** and type `ENABLE REAL TRADING`. A fresh Kraken balance check must show at least `MIN_LIVE_USD` (default `MAX_POSITION_USD`, normally $25), and Kraken must report no open orders. Only this final step opens the real-order gate.
+7. **PAUSE ALL** immediately sets `enabled=false` and `halted=true`. **EMERGENCY STOP** latches the emergency lock. Never clear it without manually reviewing Kraken open orders, closed orders and trade history.
+
+The dashboard can verify private balance and open-order reads, but it cannot prove that the API key has order-creation permission without submitting a real order. The first live order is therefore still an account-specific operational test and must be supervised.

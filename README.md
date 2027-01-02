@@ -119,3 +119,8 @@ This project is not a promise of profit or a guarantee against market loss. Soft
 ## Cloudflare dashboard deployment
 
 See `cloudflare-dashboard/DEPLOYMENT_GUIDE.md`. The dashboard UI is deployed to Cloudflare Workers; its authenticated API runs beside the bot in the same FadeHost app so both services share the existing runtime state files. Deploy the updated project to the existing FadeHost app with start command `python supervisor.py`, then deploy `cloudflare-dashboard` with Wrangler. Do not deploy the bot and API as separate FadeHost apps.
+
+
+### Staged live controls
+
+The Cloudflare dashboard includes typed-confirmation controls to clear the emergency latch, arm live execution while it remains halted, and separately enable real orders. These controls require successful fresh authenticated Kraken balance/open-order checks and no unresolved tracked or exchange open orders; only final live enable requires `LIVE_TRADING=true` and sufficient free USD for the configured minimum (`MIN_LIVE_USD`, defaulting to `MAX_POSITION_USD`). The release does not set `LIVE_TRADING=true` automatically and does not enable live orders on installation. Review `LIVE_TRADING_SAFETY.md` before using these controls.

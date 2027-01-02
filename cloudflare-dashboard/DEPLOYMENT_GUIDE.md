@@ -35,8 +35,9 @@ The Worker does not connect directly to Kraken. Kraken credentials remain only i
 
 5. In the FadeHost app's Environment variables, add:
    - `DASHBOARD_API_TOKEN` = the generated secret
-   - Keep your existing `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_IDS`, `KRAKEN_API_KEY`, `KRAKEN_API_SECRET`, `LIVE_TRADING` and risk settings unchanged.
-   - Keep `LIVE_TRADING=false`. Do not add live permissions or change the persisted live safety state.
+   - Keep your existing `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_IDS`, `KRAKEN_API_KEY`, `KRAKEN_API_SECRET` and risk settings unchanged.
+   - Keep `LIVE_TRADING=false` until you are deliberately ready to begin the staged activation sequence in `LIVE_TRADING_SAFETY.md`. Do not enable it as part of routine deployment.
+   - Set `MIN_LIVE_USD` only if you want a different minimum available USD balance; it defaults to `MAX_POSITION_USD` (normally $25).
 6. Deploy the updated project files to the **same existing FadeHost app**. Set its Start command to:
 
    ```text
@@ -57,7 +58,7 @@ Base URL: `https://YOUR-APP.fadehost.app`
 |---|---|---|
 | GET | `/api/health` | Authenticated API health check |
 | GET | `/api/status` | Dashboard market, portfolio, balance and safety snapshot |
-| POST | `/api/control` | Paper controls only |
+| POST | `/api/control` | Paper controls, emergency latch, staged live arming and final live enable |
 
 `POST /api/control` accepts JSON:
 
@@ -65,13 +66,17 @@ Base URL: `https://YOUR-APP.fadehost.app`
 {"action":"start"}
 ```
 
-Allowed actions: `start`, `pause`, `hold`, `emergency_stop`.
+Allowed actions: `start`, `pause`, `hold`, `emergency_stop`, `clear_emergency`, `arm_live`, `enable_live`.
 
-- `start`: starts paper mode and releases the paper-entry hold only.
-- `pause`: pauses paper mode and keeps live execution halted.
+- `start`: starts paper mode only.
+- `pause`: pauses paper mode and halts live execution.
 - `hold`: holds new paper and live entries.
 - `emergency_stop`: latches the emergency stop and pauses both engines.
-- There is deliberately no endpoint to arm live execution or clear the emergency latch.
+- `clear_emergency`: requires `confirmation: "CLEAR EMERGENCY STOP"`, fresh authenticated Kraken balance/open-order checks and no tracked or exchange open orders. It leaves live disabled and halted.
+- `arm_live`: requires `confirmation: "ARM NORTHSTAR LIVE"` and the same checks. It sets `live_armed=true` but leaves `enabled=false` and `halted=true`. These preparation steps are safe while `LIVE_TRADING=false`.
+- `enable_live`: requires `confirmation: "ENABLE REAL TRADING"`, a prior arm, `LIVE_TRADING=true`, the same checks and available USD at least `MIN_LIVE_USD` (default `MAX_POSITION_USD`). This is the only action that opens the real-order gate.
+
+The three live actions are available in the Cloudflare dashboard and use exact typed confirmation. They do not validate Kraken order-creation permission by sending a test order. Review `LIVE_TRADING_SAFETY.md` before activation.
 
 Every API request requires this header:
 

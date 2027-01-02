@@ -1,8 +1,9 @@
-# Deployment package validation
+# Cloudflare package validation
 
-- Python source compilation: passed (`bot.py`, `dashboard.py`, `dashboard_controls.py`, `supervisor.py`).
-- Unit test discovery: 43 tests discovered; 38 passed and 5 dashboard integration tests were skipped in this build environment because Flask is not installed in the packaging runtime. `Flask==3.1.3` remains in `requirements.txt`, so those tests will run after dependencies are installed on FadeHost or locally.
-- Cloudflare Worker JavaScript syntax: checked with Node.js `--check`, passed.
-- Wrangler JSONC configuration: parsed and checked for the expected static asset binding and `run_worker_first`.
+- Python source compilation: PASS (`python -m py_compile *.py`).
+- Unit test discovery in the packaging runtime: 53 tests discovered; 45 passed and 8 Flask dashboard integration tests skipped because Flask is not installed in this runtime. The skipped tests are included in the release and will run after installing `requirements.txt` on the Windows PC or FadeHost build environment.
+- Dashboard control-state tests: PASS, including exact confirmation phrases, environment gating, account/open-order checks, staged arming, and insufficient-balance rejection.
+- Cloudflare Worker JavaScript syntax: PASS (`node --check` on the extracted dashboard inline script and `cloudflare-dashboard/worker/index.js`).
 - No `.env`, Kraken credentials, Telegram token, runtime state JSON, or backups are included.
-- No live trading configuration or credentials were changed. The Worker cannot arm live trading or clear the emergency-stop latch.
+- Live execution is not enabled by the release. The user must deliberately configure `LIVE_TRADING=true` before the final enable step; emergency-latch clearing and arming leave execution disabled and halted. Final enable requires available USD at least `MIN_LIVE_USD` (default `MAX_POSITION_USD`).
+- No real Kraken order was submitted. The new API checks verify authenticated balance and open-order reads, but cannot prove order-creation permission without submitting an actual order.

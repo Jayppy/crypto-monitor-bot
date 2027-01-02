@@ -83,6 +83,41 @@ class DashboardTests(unittest.TestCase):
         saved = json.loads(dashboard.LIVE_STATE_FILE.read_text())
         self.assertTrue(saved['paper_enabled'])
 
+    def test_clear_latch_is_authenticated_and_keeps_live_locked(self):
+        self.state["emergency_stop_latched"] = True
+        dashboard.LIVE_STATE_FILE.write_text(json.dumps(self.state))
+        with patch.dict('os.environ', {"LIVE_TRADING": "true", "KRAKEN_API_KEY": "key", "KRAKEN_API_SECRET": "secret"}), \
+             patch.object(dashboard, "_get_live_activation_snapshot", return_value={"configured": True, "connected": True, "usd_free": 100, "open_orders": 0, "error": ""}):
+            response = self.client.post('/api/control', json={"action": "clear_emergency", "confirmation": "CLEAR EMERGENCY STOP"}, headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        saved = json.loads(dashboard.LIVE_STATE_FILE.read_text())
+        self.assertFalse(saved["emergency_stop_latched"])
+        self.assertFalse(saved["enabled"])
+        self.assertTrue(saved["halted"])
+
+    def test_live_enable_rejects_insufficient_funds(self):
+        self.state.update({"emergency_stop_latched": False, "live_armed": True})
+        dashboard.LIVE_STATE_FILE.write_text(json.dumps(self.state))
+        with patch.dict('os.environ', {"LIVE_TRADING": "true", "KRAKEN_API_KEY": "key", "KRAKEN_API_SECRET": "secret", "MAX_POSITION_USD": "25"}), \
+             patch.object(dashboard, "_get_live_activation_snapshot", return_value={"configured": True, "connected": True, "usd_free": 0, "open_orders": 0, "error": ""}):
+            response = self.client.post('/api/control', json={"action": "enable_live", "confirmation": "ENABLE REAL TRADING"}, headers=self.headers)
+        self.assertEqual(response.status_code, 400)
+        saved = json.loads(dashboard.LIVE_STATE_FILE.read_text())
+        self.assertFalse(saved["enabled"])
+        self.assertTrue(saved["halted"])
+
+    def test_live_arm_is_staged_and_does_not_enable_orders(self):
+        self.state["emergency_stop_latched"] = False
+        dashboard.LIVE_STATE_FILE.write_text(json.dumps(self.state))
+        with patch.dict('os.environ', {"LIVE_TRADING": "true", "KRAKEN_API_KEY": "key", "KRAKEN_API_SECRET": "secret"}), \
+             patch.object(dashboard, "_get_live_activation_snapshot", return_value={"configured": True, "connected": True, "usd_free": 100, "open_orders": 0, "error": ""}):
+            response = self.client.post('/api/control', json={"action": "arm_live", "confirmation": "ARM NORTHSTAR LIVE"}, headers=self.headers)
+        self.assertEqual(response.status_code, 200)
+        saved = json.loads(dashboard.LIVE_STATE_FILE.read_text())
+        self.assertTrue(saved["live_armed"])
+        self.assertFalse(saved["enabled"])
+        self.assertTrue(saved["halted"])
+
     def test_status_is_json_and_reports_locked_live_gates(self):
         with patch.dict('os.environ', {"LIVE_TRADING": "false", "KRAKEN_API_KEY": "", "KRAKEN_API_SECRET": ""}):
             response = self.client.get('/api/status', headers=self.headers)

@@ -93,7 +93,7 @@ main{min-width:0;padding:27px clamp(18px,3vw,46px) 40px;max-width:1700px;width:1
           <div class="card-head"><div><div class="card-title">Live safety center</div><div class="card-desc">Independent real-order protection gates</div></div><span class="tag neutral" id="safetyTag">LOCKED</span></div>
           <div class="safety-body"><div class="safety-banner"><div class="shield"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3 20 6v5c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/><path d="M9 12h6"/></svg></div><div><div class="safety-title" id="safetyTitle">Real execution is locked</div><div class="safety-copy" id="safetyCopy">The environment switch, persisted arming and safety state are checked separately.</div></div></div><div class="safety-stats"><div class="safety-stat"><label>Environment switch</label><strong id="envGate">OFF</strong></div><div class="safety-stat"><label>Persisted arming</label><strong id="armGate">OFF</strong></div><div class="safety-stat"><label>Emergency latch</label><strong id="emergencyGate">ON</strong></div><div class="safety-stat"><label>Safety halt</label><strong id="haltGate">ON</strong></div></div></div>
         </div>
-        <div class="card"><div class="card-head"><div><div class="card-title">Engine controls</div><div class="card-desc">These controls never arm live execution.</div></div><span class="tag" id="paperTag">PAPER MODE</span></div><div class="control-body"><p class="control-note">Start and pause only control the paper engine. Emergency stop latches the live safety lock and stops both engines.</p><div class="control-buttons"><button class="control-btn primary" data-action="start">START PAPER</button><button class="control-btn" data-action="pause">PAUSE ALL</button><button class="control-btn" data-action="hold">HOLD ENTRIES</button><button class="control-btn danger" data-action="emergency_stop">EMERGENCY STOP</button></div><div class="control-message" id="controlMessage">Waiting for control status…</div></div></div>
+        <div class="card"><div class="card-head"><div><div class="card-title">Engine controls</div><div class="card-desc">Paper controls and staged, authenticated live controls</div></div><span class="tag" id="paperTag">PAPER MODE</span></div><div class="control-body"><p class="control-note">Live activation requires typed confirmation, fresh authenticated Kraken balance/open-order checks and sufficient USD. Enabling live can submit real orders.</p><div class="control-buttons"><button class="control-btn primary" data-action="start">START PAPER</button><button class="control-btn" data-action="pause">PAUSE ALL</button><button class="control-btn" data-action="hold">HOLD ENTRIES</button><button class="control-btn danger" data-action="emergency_stop">EMERGENCY STOP</button><button class="control-btn" data-action="clear_emergency">CLEAR EMERGENCY LATCH</button><button class="control-btn" data-action="arm_live">ARM LIVE (LOCKED)</button><button class="control-btn danger" data-action="enable_live">ENABLE REAL TRADING</button></div><div class="control-message" id="controlMessage">Live execution remains locked until all independent gates pass.</div></div></div>
       </div>
     </section>
 
@@ -103,7 +103,7 @@ main{min-width:0;padding:27px clamp(18px,3vw,46px) 40px;max-width:1700px;width:1
     </section>
 
     <section class="card activity" id="activity"><div class="card-head"><div><div class="card-title">Recent activity</div><div class="card-desc">Latest paper and verified live fill records</div></div><span class="tag neutral" id="activityCount">0 EVENTS</span></div><div class="activity-list" id="activityRows"><div class="empty">No transactions recorded.</div></div></section>
-    <div class="footer"><span>Northstar Terminal · private local dashboard · read-only market/account display</span><span id="lastUpdated">Waiting for data…</span></div>
+    <div class="footer"><span>Northstar Terminal · private dashboard · authenticated account display and guarded controls</span><span id="lastUpdated">Waiting for data…</span></div>
   </main>
 </div>
 <script>
@@ -120,13 +120,13 @@ function pill(id,text,cls){const e=$(id);e.textContent=text;e.className='tag '+c
 function renderMarkets(markets){const body=$('marketRows');body.replaceChildren();if(!markets.length){const tr=node('tr');const td=node('td','No market history available yet.','empty');td.colSpan=6;tr.append(td);body.append(tr);return;}
   markets.forEach(m=>{const tr=node('tr');const td0=node('td');const wrap=node('div',undefined,'asset-cell');const coin=node('span',m.symbol.startsWith('BTC')?'₿':'Q','coin '+(m.symbol.startsWith('QNT')?'qnt':''));wrap.append(coin,node('span',m.symbol));td0.append(wrap);tr.append(td0);tr.append(node('td',fmtPrice(m.price)));tr.append(node('td',m.rsi==null?'—':Number(m.rsi).toFixed(2)));tr.append(node('td',fmtPrice(m.ema20)));tr.append(node('td',fmtPrice(m.ema50)));let bias='WAIT',cls='neutral';if(Number(m.ema20)>Number(m.ema50)){bias='BULLISH';cls='';}else if(Number(m.ema20)<Number(m.ema50)){bias='BEARISH';cls='bear';}tr.append(node('td',bias,'tag '+cls));body.append(tr);});}
 function renderBalances(exchange){const dot=$('sideDot');if(exchange.connected){dot.className='dot ok';set('sideConnection','Kraken connected');set('sideCopy','Authenticated account balance retrieved');set('krakenUsd',fmtMoney(exchange.usd_free));set('krakenStatus','Authenticated private balance · USD available');}else{dot.className='dot';set('sideConnection',exchange.configured?'Kraken unavailable':'Kraken not configured');set('sideCopy',exchange.error||'Add API credentials in your local .env file');set('krakenUsd','—');set('krakenStatus',exchange.error||'API credentials not configured');}}
-function renderSafety(s){const liveOn=s.live_active;set('modePill',liveOn?'LIVE EXECUTION ACTIVE':'LIVE EXECUTION LOCKED');$('modePill').parentElement.style.borderColor=liveOn?'rgba(255,109,132,.35)':'rgba(243,197,106,.25)';$('modePill').parentElement.style.color=liveOn?'var(--red)':'var(--amber)';pill('safetyTag',liveOn?'ACTIVE':'LOCKED',liveOn?'bear':'neutral');set('safetyTitle',liveOn?'Live execution gates are open':'Real order execution is locked');set('safetyCopy',s.halt_reason|| (s.live_active?'The environment and persisted safety gates currently permit execution.':'All live gates must be deliberately enabled; dashboard controls cannot arm live trading.'));set('envGate',s.env_enabled?'ON':'OFF');set('armGate',s.live_armed?'ON':'OFF');set('emergencyGate',s.emergency_stop_latched?'ON':'OFF');set('haltGate',s.halted?'ON':'OFF');set('engineMode',s.paper_enabled?'PAPER RUNNING':'PAPER PAUSED');set('engineFoot',s.paper_hold_entries?'Paper entries are held':'Paper entries enabled');set('openOrders',String(s.open_orders));set('orderFoot',s.open_orders?'Pending or unresolved orders are tracked':'No tracked live orders');pill('paperTag',s.paper_enabled?'PAPER RUNNING':'PAPER PAUSED',s.paper_enabled?'':'neutral');}
+function renderSafety(s){const liveOn=s.live_active;set('modePill',liveOn?'LIVE EXECUTION ACTIVE':'LIVE EXECUTION LOCKED');$('modePill').parentElement.style.borderColor=liveOn?'rgba(255,109,132,.35)':'rgba(243,197,106,.25)';$('modePill').parentElement.style.color=liveOn?'var(--red)':'var(--amber)';pill('safetyTag',liveOn?'ACTIVE':'LOCKED',liveOn?'bear':'neutral');set('safetyTitle',liveOn?'Live execution gates are open':'Real order execution is locked');set('safetyCopy',s.halt_reason|| (s.live_active?'The environment and persisted safety gates currently permit execution.':'Live controls require typed confirmation, fresh authenticated Kraken checks, no open orders and sufficient USD.'));set('envGate',s.env_enabled?'ON':'OFF');set('armGate',s.live_armed?'ON':'OFF');set('emergencyGate',s.emergency_stop_latched?'ON':'OFF');set('haltGate',s.halted?'ON':'OFF');set('engineMode',s.paper_enabled?'PAPER RUNNING':'PAPER PAUSED');set('engineFoot',s.paper_hold_entries?'Paper entries are held':'Paper entries enabled');set('openOrders',String(s.open_orders));set('orderFoot',s.open_orders?'Pending or unresolved orders are tracked':'No tracked live orders');pill('paperTag',s.paper_enabled?'PAPER RUNNING':'PAPER PAUSED',s.paper_enabled?'':'neutral');}
 function renderAllocation(p){set('allocationTotal',fmtMoney(p.equity));const pct=p.pnl_pct; pill('allocationPnl',(pct>=0?'+':'')+pct.toFixed(2)+'%',pct>=0?'':'bear');const items=[{name:'USD cash',value:p.cash,cls:'cash',label:'USD'},{name:'BTC position',value:p.values['BTC/USD']||0,cls:'',label:'BTC'},{name:'QNT position',value:p.values['QNT/USD']||0,cls:'qnt',label:'QNT'}];const root=$('allocationRows');root.replaceChildren();items.forEach(it=>{const row=node('div',undefined,'allocation-row');const meta=node('div',undefined,'allocation-meta');meta.append(node('span',it.name),node('span',fmtMoney(it.value)+' · '+(p.equity>0?(it.value/p.equity*100).toFixed(1):'0.0')+'%'));const bar=node('div',undefined,'bar '+it.cls);const fill=node('span');fill.style.width=(p.equity>0?Math.max(0,Math.min(100,it.value/p.equity*100)):0)+'%';bar.append(fill);row.append(meta,bar);root.append(row);});}
 function renderActivity(items){const root=$('activityRows');root.replaceChildren();set('activityCount',items.length+' EVENTS');if(!items.length){root.append(node('div','No transactions recorded.','empty'));return;}items.slice(0,8).forEach(item=>{const row=node('div',undefined,'activity-item');const isSell=String(item.type||'').toUpperCase().includes('SELL');row.append(node('div',isSell?'↓':'↑','activity-icon '+(isSell?'sell':'')));const main=node('div');main.append(node('div',(item.type||'ACTIVITY')+' · '+(item.symbol||'—'),'activity-main'));main.append(node('div',(item.quantity?fmtQty(item.quantity)+' units · ':'')+(item.time||item.candle_time||'Time unavailable'),'activity-sub'));const amount=item.cost_usd?fmtMoney(item.cost_usd):'';row.append(main,node('div',amount,'activity-value'));root.append(row);});}
 function drawChart(){const canvas=$('priceChart');if(!canvas||!currentData)return;const rect=canvas.getBoundingClientRect();const dpr=window.devicePixelRatio||1;canvas.width=Math.max(1,rect.width*dpr);canvas.height=Math.max(1,rect.height*dpr);const ctx=canvas.getContext('2d');ctx.scale(dpr,dpr);const w=rect.width,h=rect.height;ctx.clearRect(0,0,w,h);const series=(currentData.market_series||{})[selectedSymbol]||[];if(series.length<2){ctx.fillStyle='#8191a9';ctx.font='12px system-ui';ctx.fillText('More closed-candle history is needed to draw this chart.',18,h/2);return;}const values=series.map(x=>Number(x.price)).filter(Number.isFinite);const min=Math.min(...values),max=Math.max(...values);const spread=(max-min)||max*.001||1;const pad={l:14,r:12,t:16,b:22};const x=i=>pad.l+(w-pad.l-pad.r)*(i/(values.length-1));const y=v=>pad.t+(h-pad.t-pad.b)*(1-(v-min)/spread);ctx.strokeStyle='rgba(125,155,192,.12)';ctx.lineWidth=1;for(let i=0;i<4;i++){const gy=pad.t+(h-pad.t-pad.b)*i/3;ctx.beginPath();ctx.moveTo(pad.l,gy);ctx.lineTo(w-pad.r,gy);ctx.stroke();}const gradient=ctx.createLinearGradient(0,pad.t,0,h-pad.b);gradient.addColorStop(0,'rgba(92,225,230,.24)');gradient.addColorStop(1,'rgba(92,225,230,0)');ctx.beginPath();values.forEach((v,i)=>i?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v)));ctx.lineTo(x(values.length-1),h-pad.b);ctx.lineTo(x(0),h-pad.b);ctx.closePath();ctx.fillStyle=gradient;ctx.fill();ctx.beginPath();values.forEach((v,i)=>i?ctx.lineTo(x(i),y(v)):ctx.moveTo(x(i),y(v)));ctx.strokeStyle='#61dedb';ctx.lineWidth=2.2;ctx.lineJoin='round';ctx.lineCap='round';ctx.shadowColor='rgba(92,225,230,.35)';ctx.shadowBlur=8;ctx.stroke();ctx.shadowBlur=0;const last=values[values.length-1];ctx.beginPath();ctx.arc(x(values.length-1),y(last),3.5,0,Math.PI*2);ctx.fillStyle='#b8fff3';ctx.fill();ctx.fillStyle='#8191a9';ctx.font='10px system-ui';ctx.fillText('LOW '+fmtPrice(min),pad.l,h-4);const right='HIGH '+fmtPrice(max);ctx.fillText(right,w-ctx.measureText(right).width-pad.r,h-4);set('chartPrice',fmtPrice(last));const first=values[0];const diff=first?(last/first-1)*100:0;set('chartMeta',(diff>=0?'+':'')+diff.toFixed(2)+'% across visible history');set('chartLegend',selectedSymbol+' price');}
 function render(data){currentData=data;const p=data.paper;set('paperEquity',fmtMoney(p.equity));const pnl=p.equity-p.starting_balance;set('paperPnl',(pnl>=0?'+':'')+fmtMoney(pnl)+' ('+(p.pnl_pct>=0?'+':'')+p.pnl_pct.toFixed(2)+'%) from virtual start');renderBalances(data.exchange);renderSafety(data.safety);renderMarkets(data.markets);renderAllocation(p);renderActivity(data.transactions);const latest=data.markets.find(x=>x.symbol===selectedSymbol);if(latest){set('chartPrice',fmtPrice(latest.price));}drawChart();set('lastUpdated','Updated '+new Date(data.server_time).toLocaleTimeString());}
 async function refresh(){try{const response=await fetch('/api/status',{cache:'no-store'});if(!response.ok)throw new Error('HTTP '+response.status);render(await response.json());}catch(error){set('lastUpdated','Dashboard data unavailable: '+error.message);}}
-async function control(action){const labels={start:'Start the paper engine?',pause:'Pause all engines and lock live execution?',hold:'Hold new entries?',emergency_stop:'Latch the emergency stop? This cannot be cleared from the dashboard.'};if(!window.confirm(labels[action]||'Confirm action?'))return;try{const response=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});const result=await response.json();set('controlMessage',result.message||result.error||'Request completed');if(!response.ok)throw new Error(result.error||'Control request rejected');await refresh();}catch(error){set('controlMessage','Control request rejected: '+error.message);}}
+async function control(action){const typed={clear_emergency:'CLEAR EMERGENCY STOP',arm_live:'ARM NORTHSTAR LIVE',enable_live:'ENABLE REAL TRADING'};const labels={start:'Start the paper engine?',pause:'Pause all engines and lock live execution?',hold:'Hold new entries?',emergency_stop:'Latch the emergency stop?',clear_emergency:'Clear the emergency latch only after reviewing Kraken balances and open orders?',arm_live:'Arm live execution while keeping order submission disabled?',enable_live:'WARNING: this opens the final gate and permits real Kraken orders. Continue only if funded and ready?'};if(!window.confirm(labels[action]||'Confirm action?'))return;let confirmation;if(typed[action]){confirmation=window.prompt('Type exactly to confirm: '+typed[action]);if(confirmation!==typed[action]){set('controlMessage','Confirmation phrase did not match. No change made.');return;}}try{const response=await fetch('/api/control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,confirmation})});const result=await response.json();set('controlMessage',result.message||result.error||'Request completed');if(!response.ok)throw new Error(result.error||'Control request rejected');await refresh();}catch(error){set('controlMessage','Control request rejected: '+error.message);}}
 document.querySelectorAll('.chart-tab').forEach(button=>button.addEventListener('click',()=>{document.querySelectorAll('.chart-tab').forEach(b=>b.classList.remove('active'));button.classList.add('active');selectedSymbol=button.dataset.symbol;drawChart();}));
 document.querySelectorAll('[data-action]').forEach(button=>button.addEventListener('click',()=>control(button.dataset.action)));
 $('refreshBtn').addEventListener('click',refresh);window.addEventListener('resize',()=>drawChart());refresh();setInterval(refresh,12000);
@@ -198,6 +198,33 @@ def _get_exchange_snapshot():
         _balance_cache["time"] = now
         _balance_cache["payload"] = payload
         return payload
+
+
+def _get_live_activation_snapshot():
+    """Fresh private Kraken checks; fail closed if balance or open orders cannot be read."""
+    api_key = os.getenv("KRAKEN_API_KEY", "").strip()
+    api_secret = os.getenv("KRAKEN_API_SECRET", "").strip()
+    if not (api_key and api_secret):
+        return {"configured": False, "connected": False, "usd_free": 0.0,
+                "open_orders": None, "error": "Kraken API credentials are not configured."}
+    try:
+        import ccxt
+        exchange = ccxt.kraken({
+            "apiKey": api_key, "secret": api_secret,
+            "enableRateLimit": True, "timeout": 15000,
+        })
+        balance = exchange.fetch_balance()
+        usd_free = _safe_number((balance.get("free") or {}).get("USD"))
+        open_orders = []
+        for symbol in SYMBOLS:
+            open_orders.extend(exchange.fetch_open_orders(symbol))
+        return {"configured": True, "connected": True, "usd_free": usd_free,
+                "open_orders": len(open_orders), "error": ""}
+    except Exception as exc:
+        app.logger.warning("Live activation account check failed: %s", type(exc).__name__)
+        return {"configured": True, "connected": False, "usd_free": 0.0,
+                "open_orders": None,
+                "error": f"Authenticated Kraken balance/open-order check failed ({type(exc).__name__})."}
 
 
 def _market_snapshot(history):
@@ -373,8 +400,16 @@ def control():
 
     data = request.get_json(silent=True) or {}
     action = data.get("action")
-    if action not in ("start", "pause", "hold", "emergency_stop"):
+    allowed_actions = ("start", "pause", "hold", "emergency_stop",
+                       "clear_emergency", "arm_live", "enable_live")
+    if action not in allowed_actions:
         return jsonify({"error": "Invalid control action."}), 400
+
+    activation = None
+    if action in ("clear_emergency", "arm_live", "enable_live"):
+        activation = _get_live_activation_snapshot()
+        if not activation.get("connected") or activation.get("open_orders") is None:
+            return jsonify({"error": activation.get("error") or "Kraken account checks failed."}), 409
 
     try:
         with state_file_lock(LIVE_STATE_FILE):
@@ -391,8 +426,18 @@ def control():
                     "transactions": [], "live_last_processed_candles": {},
                 }
 
-            # Pure state transition helper is unit-tested independently of Flask.
-            message = apply_control(live, action)
+            live_env = os.getenv("LIVE_TRADING", "false").strip().lower() == "true"
+            max_position = _safe_number(os.getenv("MAX_POSITION_USD", "25"), 25.0)
+            minimum_live_usd = max(0.01, _safe_number(os.getenv("MIN_LIVE_USD", str(max_position)), max_position))
+            message = apply_control(
+                live, action, data.get("confirmation"),
+                live_env=live_env,
+                credentials_configured=bool(activation and activation.get("configured")),
+                exchange_connected=bool(activation and activation.get("connected")),
+                exchange_open_orders=(activation or {}).get("open_orders", 0),
+                usd_free=(activation or {}).get("usd_free", 0.0),
+                minimum_live_usd=minimum_live_usd,
+            )
 
             temp_file = LIVE_STATE_FILE.with_suffix(LIVE_STATE_FILE.suffix + ".tmp")
             LIVE_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -401,6 +446,37 @@ def control():
                 file.flush()
                 os.fsync(file.fileno())
             os.replace(temp_file, LIVE_STATE_FILE)
+    except ValueError as exc:
+        # A rejected live-enable request must persist a fail-closed state.
+        if action == "enable_live":
+            try:
+                with state_file_lock(LIVE_STATE_FILE):
+                    current = read_json(LIVE_STATE_FILE, None)
+                    if not isinstance(current, dict):
+                        return jsonify({
+                            "error": "Live activation rejected and state could not be safely verified."
+                        }), 409
+
+                    current["enabled"] = False
+                    current["halted"] = True
+                    current["hold_entries"] = True
+                    current["halt_reason"] = f"Live activation rejected: {exc}"
+
+                    temp_file = LIVE_STATE_FILE.with_suffix(
+                        LIVE_STATE_FILE.suffix + ".tmp"
+                    )
+                    with temp_file.open("w", encoding="utf-8") as file:
+                        json.dump(current, file, indent=2, allow_nan=False)
+                        file.flush()
+                        os.fsync(file.fileno())
+                    os.replace(temp_file, LIVE_STATE_FILE)
+            except (OSError, TimeoutError):
+                app.logger.exception("Could not persist fail-closed live state")
+                return jsonify({
+                    "error": "Live activation rejected; failed to persist safety state."
+                }), 500
+
+        return jsonify({"error": str(exc)}), 400
     except TimeoutError:
         return jsonify({"error": "Live-state file is busy; retry after the current operation completes."}), 409
     except OSError:
@@ -410,6 +486,7 @@ def control():
     return jsonify({"message": message, "paper_enabled": bool(live.get("paper_enabled")),
                     "paper_hold_entries": bool(live.get("paper_hold_entries", True)),
                     "live_enabled": bool(live.get("enabled")),
+                    "live_armed": bool(live.get("live_armed")),
                     "live_halted": bool(live.get("halted")),
                     "emergency_stop_latched": bool(live.get("emergency_stop_latched"))})
 
