@@ -1,4 +1,24 @@
 .env
+.env.*
+!.env.example
+.venv/
 venv/
 __pycache__/
-*.pyc
+*.py[cod]
+*.log
+*.lock
+*.tmp
+*.zip
+reports/
+market_history.json
+paper_portfolio.json
+live_trading_state.json
+bot_backup.py
+bot_persistent_backup.py
+telegram_bot_backup.py
+*backup*
+
+# Cloudflare Workers local tooling
+node_modules/
+.wrangler/
+.dev.vars

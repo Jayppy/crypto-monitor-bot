@@ -1,5 +1,6 @@
 import json
 import logging
+from functools import wraps
 import os
 from pathlib import Path
 
@@ -10,14 +11,39 @@ from telegram.ext import (
     CommandHandler,
     ContextTypes,
 )
+from telegram_security import parse_allowed_user_ids, is_authorized_user
 
 load_dotenv()
 
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+try:
+    ALLOWED_USER_IDS = parse_allowed_user_ids(os.getenv("TELEGRAM_ALLOWED_USER_IDS", ""))
+except ValueError as exc:
+    raise RuntimeError(str(exc)) from exc
+
+
+def restricted(handler):
+    """Restrict every command to explicitly allowlisted Telegram account IDs."""
+    @wraps(handler)
+    async def wrapper(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        user = update.effective_user
+        user_id = user.id if user else None
+        if not is_authorized_user(user_id, ALLOWED_USER_IDS):
+            message = update.effective_message
+            if message is not None:
+                identifier = str(user_id) if user_id is not None else "unavailable"
+                await message.reply_text(
+                    "Access denied. Your Telegram user ID is " + identifier + ". "
+                    "Add this ID to TELEGRAM_ALLOWED_USER_IDS in your local .env file."
+                )
+            return
+        return await handler(update, context)
+    return wrapper
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = Path(os.getenv("DATA_DIR", str(BASE_DIR))).expanduser()
 HISTORY_FILE = DATA_DIR / "market_history.json"
 PORTFOLIO_FILE = DATA_DIR / "paper_portfolio.json"
+LIVE_STATE_FILE = DATA_DIR / "live_trading_state.json"
 
 MARKET_SYMBOLS = ("BTC/USD", "QNT/USD")
 
@@ -62,6 +88,7 @@ def format_price(price):
     return f"${float(price):,.4f}"
 
 
+@restricted
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = (
         "🤖 Crypto Monitor Bot\n\n"
@@ -70,12 +97,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "/rsi - RSI for both markets\n"
         "/history - Recent market history\n"
         "/portfolio - Paper trading portfolio\n"
+        "/status - Engine and live safety status\n"
         "/start - Show this message\n\n"
         "Monitoring BTC/USD and QNT/USD using Kraken public spot data."
     )
     await update.message.reply_text(message)
 
 
+@restricted
 async def price_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     market = latest_market_data()
     if not market:
@@ -94,6 +123,7 @@ async def price_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("\n".join(lines))
 
 
+@restricted
 async def rsi_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     market = latest_market_data()
     if not market:
@@ -110,6 +140,7 @@ async def rsi_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("\n".join(lines))
 
 
+@restricted
 async def history_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     history = get_history()
     if not history:
@@ -140,6 +171,7 @@ async def history_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("\n".join(lines))
 
 
+@restricted
 async def portfolio_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     portfolio = get_portfolio()
     market = latest_market_data()
@@ -204,6 +236,39 @@ async def portfolio_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("\n".join(lines))
 
 
+
+
+@restricted
+async def system_status(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Read-only state report; Telegram has no live-arm or order-control commands."""
+    live = load_json(LIVE_STATE_FILE, {})
+    if not isinstance(live, dict):
+        live = {}
+    live_env = os.getenv("LIVE_TRADING", "false").strip().lower() == "true"
+    armed = bool(live.get("live_armed", False))
+    enabled = bool(live.get("enabled", False))
+    halted = bool(live.get("halted", True))
+    emergency = bool(live.get("emergency_stop_latched", True))
+    live_active = live_env and armed and enabled and not halted and not emergency
+    paper_active = bool(live.get("paper_enabled", False))
+    open_orders = live.get("open_orders") if isinstance(live.get("open_orders"), dict) else {}
+    message = [
+        "🛡 SYSTEM SAFETY STATUS",
+        "",
+        f"Paper engine: {'RUNNING' if paper_active else 'PAUSED'}",
+        f"Live environment switch: {'ON' if live_env else 'OFF'}",
+        f"Persisted live arming: {'ON' if armed else 'OFF'}",
+        f"Live execution: {'ACTIVE' if live_active else 'LOCKED'}",
+        f"Safety halt: {'ON' if halted else 'OFF'}",
+        f"Emergency stop latch: {'ON' if emergency else 'OFF'}",
+        f"Tracked open orders: {len(open_orders)}",
+    ]
+    if live.get("halt_reason"):
+        message.extend(["", "Safety note: " + str(live.get("halt_reason"))[:300]])
+    message.extend(["", "Read-only status. Telegram cannot arm or enable live orders."])
+    await update.message.reply_text("\n".join(message))
+
+
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
     logger.error("Telegram update failed:", exc_info=context.error)
 
@@ -211,6 +276,8 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
 def create_application():
     if not TOKEN:
         raise RuntimeError("TELEGRAM_BOT_TOKEN is missing from the environment.")
+    if not ALLOWED_USER_IDS:
+        logger.warning("Telegram commands are locked: TELEGRAM_ALLOWED_USER_IDS is empty.")
 
     application = Application.builder().token(TOKEN).build()
     application.add_handler(CommandHandler("start", start))
@@ -218,6 +285,7 @@ def create_application():
     application.add_handler(CommandHandler("rsi", rsi_status))
     application.add_handler(CommandHandler("history", history_status))
     application.add_handler(CommandHandler("portfolio", portfolio_status))
+    application.add_handler(CommandHandler("status", system_status))
     application.add_error_handler(error_handler)
     return application
 
